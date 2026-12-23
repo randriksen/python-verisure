@@ -202,6 +202,7 @@ Options:
                                   arming requires force
   --arm-state-dry-run-status TRANSACTIONID
                                   Poll the status of an arm state dry run
+  --battery-status                Read battery status and estimated battery level
   --broadband                     Get broadband status
   --camera-capture <DEVICELABEL REQUESTID>...
                                   Capture a new image from a camera
@@ -241,6 +242,7 @@ Options:
   --smart-lock                    Get smart lock state
   --smartplug DEVICELABEL         Read status of a single smart plug
   --smartplugs                    Read status of all smart plugs
+  --system-health                 Read system health alerts
   --user-trackings                Read user tracking status
   --help                          Show this message and exit.
 ```

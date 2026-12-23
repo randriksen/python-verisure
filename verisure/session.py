@@ -101,6 +101,12 @@ def query_func(func: Callable[..., Any]) -> Callable[..., Any]:
     return func
 
 
+def mypages_query_func(func: Callable[..., Any]) -> Callable[..., Any]:
+    """Like query_func, for queries that must be sent with request_mypages"""
+    setattr(func, 'is_mypages_query', True)
+    return query_func(func)
+
+
 class VariableTypes:
     """Types for query parameters"""
     class DeviceLabel(str):
@@ -435,6 +441,22 @@ class Session(object):
             data=json.dumps(list(operations)))
         return json.loads(response.text)
 
+    def request_mypages(self, operation):
+        """Request a single operation from the My Pages schema
+
+        Some data, such as battery status, is only part of the schema that
+        Verisure serves to My Pages. That schema depends on the APPLICATION_ID.
+        """
+        response = self._post(
+            '/graphql/mypages',
+            headers={
+                'APPLICATION_ID': 'MyPages_Login',
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'},
+            cookies=self._cookies,
+            data=json.dumps(operation))
+        return json.loads(response.text)
+
     def get_installations(self):
         """ Get information about installations """
         return self.request(self.fetch_all_installations())
@@ -516,6 +538,21 @@ class Session(object):
                 "giid": resolved_giid,
                 "transactionId": transaction_id},
             "query": "query ArmStateDryRunStatus($giid: String!, $transactionId: String!) {\n  installation(giid: $giid) {\n    armState {\n      dryRunStatus(transactionId: $transactionId) {\n        status {\n          status\n          createTime\n          changeTime\n          __typename\n        }\n        result {\n          created\n          received\n          deviceViolations {\n            deviceLabel\n            violation\n            occurred\n            __typename\n          }\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}\n",  # noqa: E501
+        }
+
+    @mypages_query_func
+    def battery_status(self,
+                       giid: Optional[VariableTypes.Giid] = None) -> Dict[str, object]:
+        """Read battery status and estimated battery level (use request_mypages)
+
+        estimatedBatteryPercentage is -1 when there is no estimate.
+        """
+        resolved_giid = self._resolve_giid(giid)
+        return {
+            "operationName": "BatteryStatus",
+            "variables": {
+                "giid": resolved_giid},
+            "query": "query BatteryStatus($giid: String!) {\n  installation(giid: $giid) {\n    deviceBatteryLifeCycle {\n      devices {\n        device {\n          deviceLabel\n          __typename\n        }\n        status\n        predictionData {\n          estimatedBatteryPercentage\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}\n",  # noqa: E501
         }
 
     @query_func
@@ -852,6 +889,18 @@ class Session(object):
                 "giid": resolved_giid},
             "query": "query SmartPlug($giid: String!) {\n  installation(giid: $giid) {\n    smartplugs {\n      device {\n        deviceLabel\n        area\n        __typename\n      }\n      currentState\n      icon\n      isHazardous\n      __typename\n    }\n    __typename\n  }\n}\n",  # noqa: E501
             }
+
+    @mypages_query_func
+    def system_health(self,
+                      giid: Optional[VariableTypes.Giid] = None) -> Dict[str, object]:
+        """Read system health alerts (use request_mypages)"""
+        resolved_giid = self._resolve_giid(giid)
+        return {
+            "operationName": "SystemHealth",
+            "variables": {
+                "giid": resolved_giid},
+            "query": "query SystemHealth($giid: String!) {\n  installation(giid: $giid) {\n    systemHealthAlerts {\n      urgencyType\n      alertType\n      __typename\n    }\n    __typename\n  }\n}\n",  # noqa: E501
+        }
 
     @query_func
     def user_trackings(self,

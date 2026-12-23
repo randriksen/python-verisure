@@ -286,14 +286,21 @@ def cli(username, password, installation, cookie, mfa, log_level, **kwargs):
             ['installations'][installation]['giid'])
 
         query_arguments = _collect_query_arguments(kwargs)
-        queries = [
-            make_query(
+        queries = []
+        mypages_queries = []
+        for name, query_argument in query_arguments.items():
+            query = make_query(
                 session,
                 name,
                 query_argument['arguments'],
                 query_argument['keyword_arguments'])
-            for name, query_argument in query_arguments.items()]
-        result = session.request(*queries)
+            if getattr(getattr(Session, name), 'is_mypages_query', False) is True:
+                mypages_queries.append(query)
+            else:
+                queries.append(query)
+        result = session.request(*queries) if queries or not mypages_queries else []
+        for query in mypages_queries:
+            result.append(session.request_mypages(query))
         click.echo(json.dumps(result, indent=4, separators=(',', ': ')))
 
     except Error as ex:
