@@ -158,6 +158,11 @@ class Session(object):
         self._base_urls = ['https://automation01.verisure.com',
                            'https://automation02.verisure.com']
         self._post = self._wrap_request(requests.post)
+        # Only these hosts serve the My Pages schema
+        self._mypages_base_urls = ['https://m-api01.verisure.com',
+                                   'https://m-api02.verisure.com']
+        self._post_mypages = self._wrap_request(
+            requests.post, self._mypages_base_urls)
         self._delete = self._wrap_request(requests.delete)
         self._get = self._wrap_request(requests.get)
 
@@ -168,7 +173,7 @@ class Session(object):
         return resolved_giid
 
 
-    def _wrap_request(self, function):
+    def _wrap_request(self, function, urls=None):
         """
         Used to wrap methods from the requests module to try both urls and remember
         the last working one.
@@ -176,7 +181,8 @@ class Session(object):
 
         def wrapper(url, *args, **kwargs):
             last_exception = Error("Unknown error")
-            base_urls = self._base_urls.copy()
+            urls_in_use = self._base_urls if urls is None else urls
+            base_urls = urls_in_use.copy()
             for base_url in base_urls:
                 try:
                     kwargs.setdefault('timeout', self._request_timeout)
@@ -189,7 +195,7 @@ class Session(object):
                     if response.status_code >= 500:
                         last_exception = ResponseError(
                             response.status_code, response.text)
-                        self._base_urls.reverse()
+                        urls_in_use.reverse()
                         continue
                     if response.status_code >= 400:
                         last_exception = _http_error_from_response(
@@ -199,14 +205,14 @@ class Session(object):
                         if _response_signals_rate_limit(response.text):
                             raise RateLimitError(response.text)
                         if "SYS_00004" in response.text:
-                            self._base_urls.reverse()
+                            urls_in_use.reverse()
                             continue
                         return response
  
                 except requests.exceptions.RequestException as ex:
                     LOGGER.warning(f"Unexpected error on '{base_url}{url}' ({ex=})")
                     last_exception = RequestError(str(ex))
-                self._base_urls.reverse()
+                urls_in_use.reverse()
             raise last_exception
         return wrapper
 
@@ -447,13 +453,15 @@ class Session(object):
         Some data, such as battery status, is only part of the schema that
         Verisure serves to My Pages. That schema depends on the APPLICATION_ID.
         """
-        response = self._post(
+        # A plain dict, since the jar is bound to the automation0x hosts
+        cookies = dict(self._cookies.items()) if self._cookies else None
+        response = self._post_mypages(
             '/graphql/mypages',
             headers={
                 'APPLICATION_ID': 'MyPages_Login',
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'},
-            cookies=self._cookies,
+            cookies=cookies,
             data=json.dumps(operation))
         return json.loads(response.text)
 
@@ -552,7 +560,7 @@ class Session(object):
             "operationName": "BatteryStatus",
             "variables": {
                 "giid": resolved_giid},
-            "query": "query BatteryStatus($giid: String!) {\n  installation(giid: $giid) {\n    deviceBatteryLifeCycle {\n      devices {\n        device {\n          deviceLabel\n          __typename\n        }\n        status\n        predictionData {\n          estimatedBatteryPercentage\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}\n",  # noqa: E501
+            "query": "query BatteryStatus($giid: String!) {\n  installation(giid: $giid) {\n    deviceBatteryLifeCycle {\n      devices {\n        device {\n          deviceLabel\n          gui {\n            label\n            __typename\n          }\n          __typename\n        }\n        status\n        predictionData {\n          estimatedBatteryPercentage\n          __typename\n        }\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}\n",  # noqa: E501
         }
 
     @query_func

@@ -19,11 +19,11 @@ def make_session(tmp_path):
 def test_request_mypages_sends_single_operation(tmp_path):
     session = make_session(tmp_path)
     answer = {'data': {'installation': {'deviceBatteryLifeCycle': {'devices': []}}}}
-    session._post = MagicMock(return_value=MagicMock(text=json.dumps(answer)))
+    session._post_mypages = MagicMock(return_value=MagicMock(text=json.dumps(answer)))
 
     assert session.request_mypages(session.battery_status()) == answer
 
-    args, kwargs = session._post.call_args
+    args, kwargs = session._post_mypages.call_args
     assert args == ('/graphql/mypages',)
     assert kwargs['headers']['APPLICATION_ID'] == 'MyPages_Login'
     body = json.loads(kwargs['data'])
